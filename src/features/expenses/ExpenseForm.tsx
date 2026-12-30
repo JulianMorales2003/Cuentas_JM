@@ -2,13 +2,14 @@ import { useState, type FormEvent } from 'react'
 import { useApp } from '../../app/AppContext.tsx'
 import { AmountInput } from '../../components/ui/AmountInput.tsx'
 import { CATEGORIES, METHOD_LABELS } from '../../config/categories.ts'
+import { addCategory, categoriesFor, removeCategory } from '../../domain/categories.ts'
 import { METHODS, type Method, type Scope } from '../../domain/types.ts'
 import { todayIso } from '../../utils/dates.ts'
 import { newId } from '../../utils/id.ts'
 import { parseAmount } from '../../utils/money.ts'
 
 export function ExpenseForm({ scope }: { scope: Scope }) {
-  const { profile, month, setMonth, update } = useApp()
+  const { data, profile, month, setMonth, update } = useApp()
   const defaultDate = () => (todayIso().startsWith(month) ? todayIso() : `${month}-01`)
   const [chosenDate, setDate] = useState('')
   const [method, setMethod] = useState<Method>('efectivo')
@@ -16,12 +17,30 @@ export function ExpenseForm({ scope }: { scope: Scope }) {
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const date = chosenDate.startsWith(month) ? chosenDate : defaultDate()
+  const [newName, setNewName] = useState<string | null>(null)
+  const categories = categoriesFor(data, scope, method)
+  const selected = categories.includes(category) ? category : categories[0]
+  const isCustom = !CATEGORIES[scope][method].includes(selected)
+
+  function createCategory() {
+    const result = addCategory(data, scope, method, newName ?? '')
+    if (!result.name) return
+    update((d) => addCategory(d, scope, method, newName!).data)
+    setCategory(result.name)
+    setNewName(null)
+  }
+
+  function deleteCategory() {
+    if (confirm(`¿Quitar "${selected}" de la lista? Los gastos ya registrados se conservan.`)) {
+      update((d) => removeCategory(d, scope, method, selected))
+    }
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault()
     const amount = parseAmount(text)
     if (!amount) return setError('Escribe un valor válido, por ejemplo 11900+5300')
-    update((d) => ({ ...d, expenses: [...d.expenses, { id: newId(), date, person: profile!, scope, method, category, amount }] }))
+    update((d) => ({ ...d, expenses: [...d.expenses, { id: newId(), date, person: profile!, scope, method, category: selected, amount }] }))
     setText('')
     setError('')
   }
@@ -40,8 +59,8 @@ export function ExpenseForm({ scope }: { scope: Scope }) {
       </label>
       <label>
         Concepto
-        <select value={category} onChange={(e) => setCategory(e.target.value)}>
-          {CATEGORIES[scope][method].map((c) => <option key={c}>{c}</option>)}
+        <select value={selected} onChange={(e) => setCategory(e.target.value)}>
+          {categories.map((c) => <option key={c}>{c}</option>)}
         </select>
       </label>
       <label>
@@ -50,6 +69,27 @@ export function ExpenseForm({ scope }: { scope: Scope }) {
       </label>
       <button type="submit">Agregar gasto</button>
       {error && <p className="error">{error}</p>}
+      <div className="category-tools">
+        {newName === null ? (
+          <>
+            <button type="button" className="link" onClick={() => setNewName('')}>+ Nuevo concepto</button>
+            {isCustom && <button type="button" className="link" onClick={deleteCategory}>Quitar "{selected}"</button>}
+          </>
+        ) : (
+          <>
+            <input
+              autoFocus
+              aria-label="Nombre del nuevo concepto"
+              placeholder={`Nuevo concepto en ${METHOD_LABELS[method].toLowerCase()}`}
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); createCategory() } }}
+            />
+            <button type="button" onClick={createCategory}>Crear</button>
+            <button type="button" className="link" onClick={() => setNewName(null)}>Cancelar</button>
+          </>
+        )}
+      </div>
     </form>
   )
 }

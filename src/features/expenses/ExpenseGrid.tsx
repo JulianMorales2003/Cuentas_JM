@@ -1,6 +1,7 @@
 import { useApp } from '../../app/AppContext.tsx'
-import { CATEGORIES, METHOD_LABELS } from '../../config/categories.ts'
+import { METHOD_LABELS } from '../../config/categories.ts'
 import { sum } from '../../domain/calculations.ts'
+import { categoriesFor } from '../../domain/categories.ts'
 import { METHODS, type Expense, type Method, type Scope } from '../../domain/types.ts'
 import { daysInMonth, isoDate } from '../../utils/dates.ts'
 import { newId } from '../../utils/id.ts'
@@ -8,7 +9,7 @@ import { formatNumber, parseAmount } from '../../utils/money.ts'
 
 /** Planilla concepto × día, igual que la hoja del Excel. */
 export function ExpenseGrid({ scope, expenses }: { scope: Scope; expenses: Expense[] }) {
-  const { profile, month, update } = useApp()
+  const { data, profile, month, update } = useApp()
   const [year, monthNumber] = month.split('-').map(Number)
   const days = Array.from({ length: daysInMonth(year, monthNumber) }, (_, i) => isoDate(year, monthNumber, i + 1))
 
@@ -40,7 +41,7 @@ export function ExpenseGrid({ scope, expenses }: { scope: Scope; expenses: Expen
         </thead>
         {METHODS.map((method) => {
           const rows = expenses.filter((e) => e.method === method)
-          const categories = [...new Set([...CATEGORIES[scope][method], ...rows.map((e) => e.category)])]
+          const categories = [...new Set([...categoriesFor(data, scope, method), ...rows.map((e) => e.category)])]
           return (
             <tbody key={method}>
               <tr className="group"><th className="sticky">{METHOD_LABELS[method]}</th><td colSpan={days.length + 1} /></tr>

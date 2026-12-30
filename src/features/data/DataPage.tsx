@@ -43,7 +43,8 @@ export function DataPage() {
       import('read-excel-file/browser'),
       import('../../services/excel/importWorkbook.ts'),
     ])
-    return importSheets(await readXlsxFile(file))
+    // El Excel no conoce los conceptos creados en la app: se conservan.
+    return { ...importSheets(await readXlsxFile(file)), categories: data.categories }
   }
 
   function download() {

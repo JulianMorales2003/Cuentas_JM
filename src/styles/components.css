@@ -34,3 +34,5 @@ input, select { font: inherit; padding: 7px 10px; border: 1px solid var(--border
 .grid input:hover { border-color: var(--border); }
 .grid .group th { color: var(--accent); padding-top: 12px; }
 .grid .subtotal th, .grid .subtotal td, .grid .total { font-weight: 700; }
+.form .category-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+button.link { background: none; color: var(--accent); padding: 0; text-decoration: underline; }
