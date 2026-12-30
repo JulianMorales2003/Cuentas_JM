@@ -1,0 +1,36 @@
+button { font: inherit; padding: 8px 14px; border: 0; border-radius: var(--radius); background: var(--accent); color: #fff; cursor: pointer; }
+button.icon { background: transparent; color: var(--muted); padding: 2px 8px; }
+input, select { font: inherit; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; min-width: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.card { display: block; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin: 12px 0; }
+.form { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; align-items: end; }
+.form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+.form .error { grid-column: 1 / -1; margin: 0; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.stat { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.stat-label { color: var(--muted); font-size: 0.85rem; }
+.stat-value { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.profile-chip { font-weight: 600; }
+.profile-card { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 150px; padding: 24px; background: var(--surface); color: var(--text); border: 2px solid var(--accent); font-weight: 700; }
+.avatar { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 1.6rem; }
+
+.month-picker { display: flex; align-items: center; gap: 8px; }
+.month-picker label { position: relative; min-width: 160px; text-align: center; font-weight: 600; }
+.month-picker input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+
+.scroll, .grid-wrapper { overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.grid-wrapper { max-height: 70vh; }
+.table { width: 100%; border-collapse: collapse; background: var(--surface); font-variant-numeric: tabular-nums; }
+.table th, .table td { padding: 7px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+.table .num { text-align: right; white-space: nowrap; }
+.grid { font-size: 0.85rem; }
+.grid th, .grid td { padding: 2px 4px; white-space: nowrap; }
+.grid thead th { position: sticky; top: 0; background: var(--surface); z-index: 2; text-align: center; }
+.grid .sticky { position: sticky; left: 0; background: var(--surface); z-index: 1; border-right: 1px solid var(--border); max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.grid thead .sticky { z-index: 3; }
+.grid input { width: 78px; padding: 4px; border-color: transparent; text-align: right; }
+.grid input:hover { border-color: var(--border); }
+.grid .group th { color: var(--accent); padding-top: 12px; }
+.grid .subtotal th, .grid .subtotal td, .grid .total { font-weight: 700; }
