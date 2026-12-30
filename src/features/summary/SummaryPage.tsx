@@ -5,6 +5,8 @@ import { PageHeader } from '../../components/ui/PageHeader.tsx'
 import { StatCard } from '../../components/ui/StatCard.tsx'
 import { cashBalance, inMonth, settlement, sum, summarize } from '../../domain/calculations.ts'
 import { PEOPLE } from '../../domain/types.ts'
+import { backupDate } from '../../services/storage/localStorageRepository.ts'
+import { currentMonth } from '../../utils/dates.ts'
 import { formatMoney } from '../../utils/money.ts'
 import { SummaryTable } from './SummaryTable.tsx'
 
@@ -23,6 +25,11 @@ export function SummaryPage() {
       {!data.expenses.length && (
         <p className="card">
           Aún no hay datos. <Link to="/datos">Importa tu Excel</Link> o empieza a registrar gastos.
+        </p>
+      )}
+      {data.expenses.length > 0 && !backupDate.get()?.startsWith(currentMonth()) && (
+        <p className="card">
+          No has guardado respaldo este mes. <Link to="/datos">Descargarlo ahora</Link>
         </p>
       )}
       <div className="stats">

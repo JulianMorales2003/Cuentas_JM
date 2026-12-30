@@ -20,3 +20,11 @@ describe('cálculos', () => {
     expect(cashBalance(data, 'WILO', '2026-02')).toEqual({ previous: 1000, received: 0, spent: 300, balance: 700 })
   })
 })
+
+describe('años siguientes', () => {
+  it('el saldo pasa de un año a otro sin crear nada a mano', () => {
+    const data = { ...emptyData, cashIns: [{ id: 'c', date: '2026-12-31', person: 'WILO' as const, amount: 500 }] }
+    expect(cashBalance(data, 'WILO', '2027-01').previous).toBe(500)
+    expect(cashBalance(data, 'WILO', '2035-06').balance).toBe(500)
+  })
+})

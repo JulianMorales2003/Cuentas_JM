@@ -38,6 +38,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .catch(() => setError('No se pudieron leer los datos guardados en este navegador.'))
   }, [])
 
+  useEffect(() => repository.subscribe(setData), [])
+
+  // Pide al navegador que no borre los datos por falta de espacio o de uso.
+  useEffect(() => {
+    void navigator.storage?.persist?.()
+  }, [])
+
   const update = useCallback((fn: (d: AppData) => AppData) => {
     setData((prev) => {
       const next = fn(prev)
