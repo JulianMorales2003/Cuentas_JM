@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useApp } from '../../app/AppContext.tsx'
+import { cashBalance, savingsMonthBalance } from '../../domain/calculations.ts'
 import { downloadBackup } from '../../services/storage/backup.ts'
 import { lastBackupDate } from '../../services/storage/localStorageRepository.ts'
 import { formatMoney } from '../../utils/money.ts'
@@ -7,10 +8,33 @@ import { formatMoney } from '../../utils/money.ts'
 export function MorePage() {
   const { data, user, signOut } = useApp()
 
-  const initialCarryovers = useMemo(
-    () => data.carryovers.filter((c) => c.section === 'saldo_inicial' || c.section === 'pendiente'),
-    [data.carryovers],
-  )
+  const liveCarryovers = useMemo(() => {
+    const wilo2027 = cashBalance(data, 'WILO', '2027-01').previous
+    const ingrid2027 = cashBalance(data, 'INGRID', '2027-01').previous
+    const savings2027 = savingsMonthBalance(data.savings, '2027-01').previous
+    const fixedPendientes = data.carryovers.filter((c) => c.section === 'pendiente')
+    return [
+      {
+        id: 'live-cash-wilo',
+        label: 'Efectivo inicial Wilo (cierre dic 2026 → ene 2027)',
+        amount: wilo2027,
+        note: 'Calculado automáticamente desde retiros y gastos en efectivo de 2026.',
+      },
+      {
+        id: 'live-cash-ingrid',
+        label: 'Efectivo inicial Ingrid (cierre dic 2026 → ene 2027)',
+        amount: ingrid2027,
+        note: 'Calculado automáticamente desde retiros y gastos en efectivo de 2026.',
+      },
+      {
+        id: 'live-savings-cajasocial',
+        label: 'Cuenta Caja Social (cierre dic 2026 → ene 2027)',
+        amount: savings2027,
+        note: 'Calculado automáticamente desde Juli 2026.',
+      },
+      ...fixedPendientes,
+    ]
+  }, [data])
   const arriendoRows = useMemo(
     () => data.carryovers.filter((c) => c.section === 'arriendo'),
     [data.carryovers],
@@ -23,12 +47,12 @@ export function MorePage() {
           <div className="section-label" style={{ margin: 0 }}>
             Saldos y pendientes arrastrados a 2027 (cierre 2026)
           </div>
-          {initialCarryovers.length === 0 ? (
+          {liveCarryovers.length === 0 ? (
             <p className="muted" style={{ margin: 0 }}>
               Sin saldos cargados todavía.
             </p>
           ) : (
-            initialCarryovers.map((item) => (
+            liveCarryovers.map((item) => (
               <div key={item.id} className="detail-entry" style={{ flexDirection: 'column', gap: 4 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                   <span style={{ fontSize: '0.86rem', fontWeight: 600 }}>{item.label}</span>
@@ -37,7 +61,7 @@ export function MorePage() {
                   </strong>
                 </div>
                 {item.note && <div className="muted" style={{ fontSize: '0.76rem' }}>{item.note}</div>}
-                {item.warning && <div className="detail-warning">⚠️ {item.warning}</div>}
+                {'warning' in item && item.warning && <div className="detail-warning">⚠️ {item.warning}</div>}
               </div>
             ))
           )}

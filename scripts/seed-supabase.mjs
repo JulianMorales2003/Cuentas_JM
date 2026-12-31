@@ -215,8 +215,8 @@ try {
     }
     const ingridStart = colToNum(ingridLabelCol) + 1;
     const persons = [
-      { person: 'WILO', labelCol: 'G', startColNum: colToNum('H'), endColNum: colToNum('AL') },
-      { person: 'INGRID', labelCol: ingridLabelCol, startColNum: ingridStart, endColNum: ingridStart + 30 },
+      { person: 'WILO', labelCol: 'G', startColNum: colToNum('H'), endColNum: colToNum('AL'), totalCol: 'AM' },
+      { person: 'INGRID', labelCol: ingridLabelCol, startColNum: ingridStart, endColNum: ingridStart + 30, totalCol: numToCol(ingridStart + 31) },
     ];
 
     for (const pCfg of persons) {
@@ -224,6 +224,8 @@ try {
       let currentMethod = 'efectivo';
       let currentCardLast4 = null;
       let dayDates = new Map();
+      let retiroRow = null;
+      let saldoRow = null;
 
       for (let r = ms.row; r < nextRow; r++) {
         const labelCell = cells26.get(`${pCfg.labelCol}${r}`);
@@ -242,36 +244,24 @@ try {
           continue;
         }
 
+        if (upper === 'SALDO') {
+          saldoRow = r;
+          continue;
+        }
+
+        if (upper.startsWith('TOTAL') || upper.startsWith('SALDO ')) continue;
+
+        if (upper.includes('RETIRO')) {
+          retiroRow = r;
+          continue;
+        }
+
+        if (upper.includes('PAGO TARJETA')) continue;
+
         const methodInfo = parseMethodHeader(label);
         if (methodInfo && !upper.startsWith('TOTAL')) {
           currentMethod = methodInfo.method;
           currentCardLast4 = methodInfo.cardLast4;
-          continue;
-        }
-
-        if (upper.startsWith('TOTAL') || upper === 'SALDO' || upper.startsWith('SALDO ')) continue;
-
-        if (upper.includes('RETIRO') || upper.includes('PAGO TARJETA')) {
-          for (let cn = pCfg.startColNum; cn <= pCfg.endColNum; cn++) {
-            const colStr = numToCol(cn);
-            const cell = cells26.get(`${colStr}${r}`);
-            if (!cell) continue;
-            const amt = Math.round(numVal(cell));
-            if (amt !== 0 || cell.note) {
-              const date = dayDates.get(cn) || `${monthKey}-01`;
-              if (upper.includes('RETIRO')) {
-                cashIns.push({
-                  id: `xl-2026-cash-${pCfg.person}-${colStr}${r}`,
-                  date,
-                  person: pCfg.person,
-                  amount: amt,
-                  note: cell.note || null,
-                  label,
-                  source: 'excel',
-                });
-              }
-            }
-          }
           continue;
         }
 
@@ -301,6 +291,46 @@ try {
             source: 'excel',
             cell_ref: `2026!${ref}`,
           });
+        }
+      }
+
+      // Extract daily cash_ins deltas from RETIRO - prevSALDO so monthly carryover matches Excel exactly
+      if (retiroRow && saldoRow) {
+        for (let cn = pCfg.startColNum; cn <= pCfg.endColNum; cn++) {
+          const colStr = numToCol(cn);
+          const retiroCell = cells26.get(`${colStr}${retiroRow}`);
+          if (!retiroCell) continue;
+          const retiroVal = Math.round(numVal(retiroCell));
+          let prevSaldo = 0;
+          if (cn === pCfg.startColNum) {
+            if (i > 0) {
+              // Carryover from previous month's last SALDO column
+              const prevMonthLastCol = numToCol(pCfg.endColNum);
+              // Find previous month's saldoRow by scanning backwards from ms.row - 1
+              for (let pr = ms.row - 1; pr >= ms.row - 10; pr--) {
+                if (cleanStr(cells26.get(`${pCfg.labelCol}${pr}`)?.val).toUpperCase() === 'SALDO') {
+                  prevSaldo = Math.round(numVal(cells26.get(`${prevMonthLastCol}${pr}`)));
+                  break;
+                }
+              }
+            }
+          } else {
+            const prevColStr = numToCol(cn - 1);
+            prevSaldo = Math.round(numVal(cells26.get(`${prevColStr}${saldoRow}`)));
+          }
+          const delta = retiroVal - prevSaldo;
+          if (delta !== 0 || retiroCell.note) {
+            const date = dayDates.get(cn) || `${monthKey}-01`;
+            cashIns.push({
+              id: `xl-2026-cash-${pCfg.person}-${colStr}${retiroRow}`,
+              date,
+              person: pCfg.person,
+              amount: delta,
+              note: retiroCell.note || null,
+              label: i === 0 && cn === pCfg.startColNum ? 'Saldo inicial + retiro' : 'Retiro / ajuste efectivo',
+              source: 'excel',
+            });
+          }
         }
       }
     }
@@ -456,6 +486,11 @@ try {
   console.log(`Extraído de 2026 y Juli 2026:`);
   console.log(`- Gastos diarios 2026: ${expenses.length} (notas: ${expenses.filter((e) => e.note).length})`);
   console.log(`- Entradas efectivo 2026: ${cashIns.length}`);
+  const wiloCashEnd = cashIns.filter((c) => c.person === 'WILO').reduce((s, c) => s + c.amount, 0)
+    - expenses.filter((e) => e.person === 'WILO' && e.method === 'efectivo').reduce((s, e) => s + e.amount, 0);
+  const ingridCashEnd = cashIns.filter((c) => c.person === 'INGRID').reduce((s, c) => s + c.amount, 0)
+    - expenses.filter((e) => e.person === 'INGRID' && e.method === 'efectivo').reduce((s, e) => s + e.amount, 0);
+  console.log(`- Verificación cierre efectivo dic 2026: Wilo=${wiloCashEnd} (Excel=185450), Ingrid=${ingridCashEnd} (Excel=94900)`);
   console.log(`- Movimientos Juli 2026: ${savingsMovements.length}`);
   console.log(`- Préstamos Juanda: ${loans.length}`);
   console.log(`- Saldos arrastrados / Arriendo: ${carryovers.length}`);

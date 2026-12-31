@@ -1,5 +1,5 @@
 import { normalizeCategory } from '../config/categories.ts'
-import { PEOPLE, type AppData, type Expense, type Person, type Scope } from './types.ts'
+import { PEOPLE, type AppData, type Expense, type Person, type SavingsMovement, type Scope } from './types.ts'
 
 export const sum = (items: { amount: number }[]) => items.reduce((total, i) => total + i.amount, 0)
 
@@ -78,6 +78,44 @@ export function cashBalance(data: AppData, person: Person, month: string) {
   const received = sum(inMonth(entries, month))
   const spent = sum(inMonth(cash, month))
   return { previous, received, spent, balance: previous + received - spent }
+}
+
+/** Ahorros (Caja Social) en un mes: saldo inicial arrastrado + ingresos - retiros */
+export function savingsMonthBalance(savings: SavingsMovement[], month: string) {
+  const initialRow = savings.find((s) => s.sourceRow === 4)
+  const base2026 = initialRow?.balance ?? 16720106.62
+  const movements = savings.filter((s) => s.sourceRow !== 4 && s.date)
+  const before = movements.filter((s) => (s.date ?? '').slice(0, 7) < month)
+  const current = movements.filter((s) => (s.date ?? '').slice(0, 7) === month)
+  const previous = base2026 + before.reduce((acc, s) => acc + s.income + s.withdrawal, 0)
+  const income = current.reduce((acc, s) => acc + s.income, 0)
+  const withdrawal = current.reduce((acc, s) => acc + s.withdrawal, 0)
+  return { previous, income, withdrawal, balance: previous + income + withdrawal }
+}
+
+/** Tarjetas de crédito en un mes: saldo anterior + compras - pagos */
+export function creditCardMonthBalance(
+  expenses: Expense[],
+  savings: SavingsMovement[],
+  month: string,
+  person: Person,
+) {
+  const charges = expenses.filter((e) => e.person === person && e.method === 'credito')
+  const cardPaymentsFromSavings =
+    person === 'INGRID'
+      ? savings
+          .filter((s) => s.date && s.withdrawal < 0 && s.concept.toLowerCase().includes('tarjeta'))
+          .map((s) => ({ date: s.date!, amount: Math.abs(s.withdrawal) }))
+      : []
+  // Pago registrado en 2026!AW62 (enero 2026)
+  const extraPayments = person === 'INGRID' ? [{ date: '2026-01-15', amount: 503360 }] : []
+  const allPayments = [...cardPaymentsFromSavings, ...extraPayments]
+
+  const before = (i: { date: string }) => i.date.slice(0, 7) < month
+  const previous = sum(charges.filter(before)) - sum(allPayments.filter(before))
+  const spent = sum(inMonth(charges, month))
+  const paid = sum(inMonth(allPayments, month))
+  return { previous, spent, paid, balance: previous + spent - paid }
 }
 
 export const byDate = <T extends { date: string }>(a: T, b: T) => a.date.localeCompare(b.date)

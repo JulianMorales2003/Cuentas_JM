@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react'
 import { useApp } from '../../app/AppContext.tsx'
 import { AnimatedMoney } from '../../components/ui/AnimatedMoney.tsx'
+import { savingsMonthBalance } from '../../domain/calculations.ts'
 import type { SavingsMovement } from '../../domain/types.ts'
 import { todayIso } from '../../utils/dates.ts'
 import { newId } from '../../utils/id.ts'
 import { formatMoney, formatNumber, parseAmount } from '../../utils/money.ts'
 
 export function SavingsPage() {
-  const { data, addSavingsMovement, deleteSavingsMovement } = useApp()
+  const { data, month, addSavingsMovement, deleteSavingsMovement } = useApp()
   const [tab, setTab] = useState<'cuenta' | 'prestamos'>('cuenta')
   const [kind, setKind] = useState<'ingreso' | 'retiro'>('ingreso')
   const [rawAmount, setRawAmount] = useState('')
@@ -39,6 +40,11 @@ export function SavingsPage() {
       .reduce((acc, s) => acc + s.income + s.withdrawal, 0)
     return initial2026 + delta
   }, [data.savings])
+
+  const monthSavings = useMemo(
+    () => savingsMonthBalance(data.savings, month),
+    [data.savings, month],
+  )
 
   const pendingCarryovers = useMemo(
     () => data.carryovers.filter((c) => c.section === 'pendiente'),
@@ -154,9 +160,11 @@ export function SavingsPage() {
           <AnimatedMoney value={Math.round(currentBalance)} />
         </div>
         <div className="hero-subrow">
-          <span>{data.savings.length} movimientos</span>
+          <span>{month}: Saldo inicial {formatMoney(Math.round(monthSavings.previous))}</span>
           <span>·</span>
-          <span>Toca uno para editar o borrar</span>
+          <span>Saldo final {formatMoney(Math.round(monthSavings.balance))}</span>
+          <span>·</span>
+          <span>{data.savings.length} mov.</span>
         </div>
       </div>
 

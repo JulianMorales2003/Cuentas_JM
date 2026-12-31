@@ -6,9 +6,12 @@ import { ExpenseEditSheet } from '../../components/ui/ExpenseEditSheet.tsx'
 import { MonthlyBarChart } from '../../components/ui/MonthlyBarChart.tsx'
 import { getCategoryIcon, METHOD_LABELS } from '../../config/categories.ts'
 import {
+  cashBalance,
+  creditCardMonthBalance,
   inMonth,
   inYear,
   monthlyTotalsForYear,
+  savingsMonthBalance,
   settlement,
   sum,
   summarize,
@@ -83,6 +86,15 @@ export function OverviewPage() {
   const yearMonths = useMemo(
     () => monthlyTotalsForYear(yearBase, selectedYear, scope),
     [yearBase, selectedYear, scope],
+  )
+
+  const monthKey = `${selectedYear}-${selectedMm}`
+  const wiloCash = useMemo(() => cashBalance(data, 'WILO', monthKey), [data, monthKey])
+  const ingridCash = useMemo(() => cashBalance(data, 'INGRID', monthKey), [data, monthKey])
+  const savingsBal = useMemo(() => savingsMonthBalance(data.savings, monthKey), [data.savings, monthKey])
+  const ingridCard = useMemo(
+    () => creditCardMonthBalance(data.expenses, data.savings, monthKey, 'INGRID'),
+    [data.expenses, data.savings, monthKey],
   )
 
   const handleDeleteWithUndo = (target: Expense) => {
@@ -334,6 +346,56 @@ export function OverviewPage() {
           />
         </div>
       </div>
+
+      {/* Saldos del mes con arrastre automático */}
+      {viewMode === 'month' && (
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="reg-topbar">
+            <div className="section-label" style={{ margin: 0 }}>
+              Saldos del mes ({MONTH_NAMES[Number(selectedMm) - 1]} {selectedYear})
+            </div>
+            <span className="muted" style={{ fontSize: '0.75rem' }}>
+              Arrastre automático mes a mes
+            </span>
+          </div>
+          <div className="balances-grid">
+            {(who === 'GENERAL' || who === 'WILO') && (
+              <div className="balance-pill">
+                <div className="kpi-label" style={{ color: 'var(--wilo)' }}>💵 Efectivo Wilo</div>
+                <div className="balance-row">
+                  <span>Saldo inicial: <strong>{formatMoney(wiloCash.previous)}</strong></span>
+                  <span>Saldo final: <strong>{formatMoney(wiloCash.balance)}</strong></span>
+                </div>
+              </div>
+            )}
+            {(who === 'GENERAL' || who === 'INGRID') && (
+              <div className="balance-pill">
+                <div className="kpi-label" style={{ color: 'var(--ingrid)' }}>💵 Efectivo Ingrid</div>
+                <div className="balance-row">
+                  <span>Saldo inicial: <strong>{formatMoney(ingridCash.previous)}</strong></span>
+                  <span>Saldo final: <strong>{formatMoney(ingridCash.balance)}</strong></span>
+                </div>
+              </div>
+            )}
+            <div className="balance-pill">
+              <div className="kpi-label">🏦 Ahorros (Caja Social)</div>
+              <div className="balance-row">
+                <span>Saldo inicial: <strong>{formatMoney(Math.round(savingsBal.previous))}</strong></span>
+                <span>Saldo final: <strong>{formatMoney(Math.round(savingsBal.balance))}</strong></span>
+              </div>
+            </div>
+            {(who === 'GENERAL' || who === 'INGRID') && (
+              <div className="balance-pill">
+                <div className="kpi-label">💳 Tarjetas Ingrid (pendiente)</div>
+                <div className="balance-row">
+                  <span>Saldo inicial: <strong>{formatMoney(ingridCard.previous)}</strong></span>
+                  <span>Saldo final: <strong>{formatMoney(ingridCard.balance)}</strong></span>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Bento Row 2: Donut Chart + Summary Table */}
       <div className="bento-bottom">
