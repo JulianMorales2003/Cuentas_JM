@@ -15,8 +15,14 @@ export interface Expense {
   person: Person
   scope: Scope
   method: Method
+  cardLast4?: string
   category: string
   amount: number
+  note?: string
+  formula?: string
+  warning?: string
+  source?: 'excel' | 'manual'
+  cellRef?: string
 }
 
 /** Retiro o dinero recibido en efectivo (negativo = ajuste) */
@@ -25,38 +31,73 @@ export interface CashIn {
   date: IsoDate
   person: Person
   amount: number
+  note?: string
+  label?: string
+  source?: 'excel' | 'manual'
 }
 
-/** Positivo = ingreso, negativo = retiro */
-export interface BankMovement {
+/** Movimiento de ahorros (Cuenta Caja Social - Juli 2026 y 2027) */
+export interface SavingsMovement {
   id: string
-  date: IsoDate
-  amount: number
+  accountName: string
+  date: IsoDate | null
+  monthLabel?: string
+  income: number
+  withdrawal: number
+  balance: number | null
   concept: string
+  note?: string
+  sourceRow?: number
 }
 
 /** Negativo = préstamo entregado, positivo = abono recibido */
 export interface Loan {
   id: string
-  date: IsoDate
-  name: string
+  groupName: string
+  date: IsoDate | null
   amount: number
+  concept: string
+  note?: string
+  warning?: string
 }
 
 /** Concepto creado por el usuario, además de los de config/categories.ts */
 export interface CustomCategory {
+  id: string
   scope: Scope
-  method: Method
   name: string
+  icon: string
+}
+
+/** Saldos arrastrados a 2027, Arriendo 2026 y referencias preservadas */
+export interface Carryover {
+  id: string
+  year: number
+  section: string
+  label: string
+  amount: number | null
+  note?: string
+  formula?: string
+  warning?: string
+  metadata?: Record<string, unknown> | null
 }
 
 export interface AppData {
-  version: 1
+  version: 2
   expenses: Expense[]
   cashIns: CashIn[]
-  bank: BankMovement[]
+  savings: SavingsMovement[]
   loans: Loan[]
-  categories?: CustomCategory[]
+  categories: CustomCategory[]
+  carryovers: Carryover[]
 }
 
-export const emptyData: AppData = { version: 1, expenses: [], cashIns: [], bank: [], loans: [] }
+export const emptyData: AppData = {
+  version: 2,
+  expenses: [],
+  cashIns: [],
+  savings: [],
+  loans: [],
+  categories: [],
+  carryovers: [],
+}

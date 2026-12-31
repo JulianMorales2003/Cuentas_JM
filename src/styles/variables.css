@@ -1,13 +1,25 @@
 :root {
-  --bg: #f5f6f8;
+  --bg: #f4f6fa;
   --surface: #ffffff;
-  --text: #1b2230;
+  --surface-alt: #f8fafc;
+  --text: #101828;
   --muted: #667085;
-  --border: #e3e6ec;
-  --accent: #2f4b7c;
+  --border: #e4e7ec;
+  --accent: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --wilo: #1d5fa8;
+  --wilo-soft: #eff6ff;
+  --ingrid: #8a3d8f;
+  --ingrid-soft: #fdf4ff;
+  --success: #067647;
+  --success-soft: #ecfdf3;
   --negative: #b42318;
-  --radius: 10px;
+  --negative-soft: #fef3f2;
+  --warning: #b54708;
+  --warning-soft: #fffaeb;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-md: 0 8px 24px rgba(16, 24, 40, 0.08);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
-.theme-wilo { --accent: #1d5fa8; }
-.theme-ingrid { --accent: #8a3d8f; }

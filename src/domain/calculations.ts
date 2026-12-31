@@ -1,3 +1,4 @@
+import { normalizeCategory } from '../config/categories.ts'
 import { PEOPLE, type AppData, type Expense, type Person, type Scope } from './types.ts'
 
 export const sum = (items: { amount: number }[]) => items.reduce((total, i) => total + i.amount, 0)
@@ -5,23 +6,57 @@ export const sum = (items: { amount: number }[]) => items.reduce((total, i) => t
 export const inMonth = <T extends { date: string }>(items: T[], month: string) =>
   items.filter((i) => i.date.startsWith(month))
 
+export const inYear = <T extends { date: string }>(items: T[], year: string) =>
+  items.filter((i) => i.date.startsWith(`${year}-`))
+
 export interface SummaryRow {
   category: string
   values: Record<Person, number>
   total: number
+  notesCount: number
+  entries: Expense[]
 }
 
-/** Tabla CONCEPTO | WILO | INGRID | TOTAL del Excel */
+/** Tabla CONCEPTO | WILO | INGRID | TOTAL calculada dinámicamente desde los movimientos */
 export function summarize(expenses: Expense[], scope: Scope): SummaryRow[] {
   const rows = new Map<string, SummaryRow>()
   for (const e of expenses) {
     if (e.scope !== scope) continue
-    const row = rows.get(e.category) ?? { category: e.category, values: { WILO: 0, INGRID: 0 }, total: 0 }
+    const cat = normalizeCategory(e.category)
+    const row = rows.get(cat) ?? {
+      category: cat,
+      values: { WILO: 0, INGRID: 0 },
+      total: 0,
+      notesCount: 0,
+      entries: [],
+    }
     row.values[e.person] += e.amount
     row.total += e.amount
-    rows.set(e.category, row)
+    if (e.note || e.warning) row.notesCount += 1
+    row.entries.push(e)
+    rows.set(cat, row)
   }
   return [...rows.values()].sort((a, b) => b.total - a.total)
+}
+
+/** Totales mensuales (01..12) para un año y alcance */
+export function monthlyTotalsForYear(expenses: Expense[], year: string, scope: Scope) {
+  const months = Array.from({ length: 12 }, (_, idx) => {
+    const mm = String(idx + 1).padStart(2, '0')
+    const key = `${year}-${mm}`
+    const items = expenses.filter((e) => e.scope === scope && e.date.startsWith(key))
+    const wilo = sum(items.filter((e) => e.person === 'WILO'))
+    const ingrid = sum(items.filter((e) => e.person === 'INGRID'))
+    return {
+      month: key,
+      mm,
+      wilo,
+      ingrid,
+      total: wilo + ingrid,
+      count: items.length,
+    }
+  })
+  return months
 }
 
 /** Reparto 50/50 de la casa: cuánto debe dar quien pagó menos */

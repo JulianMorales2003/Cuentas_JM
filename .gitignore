@@ -1,11 +1,8 @@
-node_modules/
-dist/
-*.log
+node_modules
+dist
 .env
-.env.*
-.DS_Store
-# Datos personales: nunca subir al repositorio
+.env.local
+.env.*.local
 *.xlsx
-*.xls
-*.csv
-respaldo-*.json
+*.json.bak
+scratch

@@ -1,8 +1,20 @@
 import type { AppData } from '../../domain/types.ts'
+import { markBackupSaved } from './localStorageRepository.ts'
 
-export function parseBackup(text: string): AppData {
-  const data = JSON.parse(text) as AppData
-  const lists = [data?.expenses, data?.cashIns, data?.bank, data?.loans]
-  if (data?.version !== 1 || !lists.every(Array.isArray)) throw new Error('El archivo no es un respaldo válido')
-  return data
+export function downloadBackup(data: AppData) {
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    app: 'Cuentas JM',
+    ...data,
+  }
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `cuentas-jm-respaldo-${new Date().toISOString().slice(0, 10)}.json`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+  markBackupSaved()
 }
