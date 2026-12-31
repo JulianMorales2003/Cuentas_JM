@@ -26,6 +26,7 @@ import {
   loadAllFromSupabase,
   migrateLegacyLocalData,
   remoteDeleteExpense,
+  remoteDeleteSavings,
   remoteUpsertCategory,
   remoteUpsertExpense,
   remoteUpsertSavings,
@@ -39,6 +40,19 @@ function initialAppMonth() {
   return cur < '2027-01' ? '2027-01' : cur
 }
 
+const THEME_KEY = 'cuentas-jm/theme'
+
+export type ThemeMode = 'light' | 'dark'
+
+function initialTheme(): ThemeMode {
+  try {
+    const saved = localStorage.getItem(THEME_KEY)
+    return saved === 'dark' ? 'dark' : 'light'
+  } catch {
+    return 'light'
+  }
+}
+
 interface AppState {
   data: AppData
   loading: boolean
@@ -50,7 +64,9 @@ interface AppState {
   error: string | null
   profile: Person | null
   month: string
+  theme: ThemeMode
   prefs: UserPrefs
+  toggleTheme: () => void
   signIn: (email: string, password: string) => Promise<string | null>
   signOut: () => Promise<void>
   setProfile: (p: Person | null) => void
@@ -60,6 +76,7 @@ interface AppState {
   deleteExpense: (id: string) => void
   addCategory: (cat: CustomCategory) => void
   addSavingsMovement: (mov: SavingsMovement) => void
+  deleteSavingsMovement: (id: string) => void
   refresh: () => Promise<void>
 }
 
@@ -74,8 +91,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [pendingCount, setPendingCount] = useState(() => getPendingOps().length)
   const [error, setError] = useState<string | null>(null)
   const [month, setMonth] = useState(initialAppMonth)
+  const [theme, setTheme] = useState<ThemeMode>(initialTheme)
   const [prefs, setPrefsState] = useState<UserPrefs>(loadPrefs)
   const [profile, setProfileState] = useState<Person | null>(() => loadPrefs().lastPerson)
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme)
+    try {
+      localStorage.setItem(THEME_KEY, theme)
+    } catch {
+      // ignore
+    }
+  }, [theme])
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
+  }, [])
 
   const refresh = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) {
@@ -204,8 +235,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const addSavingsMovement = useCallback((mov: SavingsMovement) => {
-    setData((prev) => ({ ...prev, savings: [...prev.savings, mov] }))
+    setData((prev) => {
+      const exists = prev.savings.some((s) => s.id === mov.id)
+      const savings = exists
+        ? prev.savings.map((s) => (s.id === mov.id ? mov : s))
+        : [...prev.savings, mov]
+      return { ...prev, savings }
+    })
     void remoteUpsertSavings(mov).then(() => {
+      setPendingCount(getPendingOps().length)
+    })
+  }, [])
+
+  const deleteSavingsMovement = useCallback((id: string) => {
+    setData((prev) => ({ ...prev, savings: prev.savings.filter((s) => s.id !== id) }))
+    void remoteDeleteSavings(id).then(() => {
       setPendingCount(getPendingOps().length)
     })
   }, [])
@@ -237,7 +281,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         error,
         profile,
         month,
+        theme,
         prefs,
+        toggleTheme,
         signIn,
         signOut,
         setProfile,
@@ -247,6 +293,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         deleteExpense,
         addCategory,
         addSavingsMovement,
+        deleteSavingsMovement,
         refresh,
       }}
     >

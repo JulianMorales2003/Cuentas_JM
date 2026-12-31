@@ -1,25 +1,61 @@
-:root {
-  --bg: #f4f6fa;
+:root,
+[data-theme='light'] {
+  --bg: #eef4fb;
   --surface: #ffffff;
-  --surface-alt: #f8fafc;
-  --text: #101828;
-  --muted: #667085;
-  --border: #e4e7ec;
-  --accent: #1d4ed8;
-  --accent-soft: #eff6ff;
-  --wilo: #1d5fa8;
-  --wilo-soft: #eff6ff;
-  --ingrid: #8a3d8f;
-  --ingrid-soft: #fdf4ff;
-  --success: #067647;
-  --success-soft: #ecfdf3;
-  --negative: #b42318;
-  --negative-soft: #fef3f2;
-  --warning: #b54708;
-  --warning-soft: #fffaeb;
-  --radius: 14px;
-  --radius-sm: 10px;
-  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
-  --shadow-md: 0 8px 24px rgba(16, 24, 40, 0.08);
+  --surface-alt: #f5f9ff;
+  --surface-elevated: #ffffff;
+  --text: #0f1b2d;
+  --muted: #5d708a;
+  --border: #d7e3f2;
+  --accent: #2563eb;
+  --accent-2: #0ea5e9;
+  --accent-soft: rgba(37, 99, 235, 0.1);
+  --accent-glow: rgba(37, 99, 235, 0.22);
+  --wilo: #2563eb;
+  --wilo-soft: rgba(37, 99, 235, 0.11);
+  --ingrid: #0284c7;
+  --ingrid-soft: rgba(2, 132, 199, 0.12);
+  --success: #15803d;
+  --success-soft: rgba(21, 128, 61, 0.11);
+  --negative: #c83a3a;
+  --negative-soft: rgba(200, 58, 58, 0.1);
+  --warning: #b45309;
+  --warning-soft: rgba(180, 83, 9, 0.11);
+  --hero-grad: linear-gradient(135deg, #1e3a8a 0%, #2563eb 55%, #0ea5e9 100%);
+  --hero-text: #ffffff;
+  --radius: 18px;
+  --radius-sm: 12px;
+  --shadow-sm: 0 2px 8px rgba(15, 27, 45, 0.05);
+  --shadow-md: 0 12px 30px rgba(15, 27, 45, 0.1);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --bg: #081120;
+  --surface: #0f1c31;
+  --surface-alt: #162640;
+  --surface-elevated: #192b47;
+  --text: #e6eef9;
+  --muted: #8fa4c2;
+  --border: #203454;
+  --accent: #60a5fa;
+  --accent-2: #38bdf8;
+  --accent-soft: rgba(96, 165, 250, 0.15);
+  --accent-glow: rgba(56, 189, 248, 0.22);
+  --wilo: #60a5fa;
+  --wilo-soft: rgba(96, 165, 250, 0.16);
+  --ingrid: #38bdf8;
+  --ingrid-soft: rgba(56, 189, 248, 0.16);
+  --success: #4ade80;
+  --success-soft: rgba(74, 222, 128, 0.13);
+  --negative: #f87171;
+  --negative-soft: rgba(248, 113, 113, 0.13);
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.12);
+  --hero-grad: linear-gradient(135deg, #0d2142 0%, #173a6e 60%, #165985 100%);
+  --hero-text: #f0f6ff;
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 14px 34px rgba(0, 0, 0, 0.42);
+  color-scheme: dark;
 }

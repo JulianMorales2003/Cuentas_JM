@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../../app/AppContext.tsx'
+import { AnimatedMoney } from '../../components/ui/AnimatedMoney.tsx'
+import { ExpenseEditSheet } from '../../components/ui/ExpenseEditSheet.tsx'
 import {
   CREDIT_CARDS,
   getCategoryIcon,
@@ -40,10 +42,9 @@ export function QuickRegisterPage() {
   const [method, setMethod] = useState<Method>(prefs.lastMethod)
   const [cardLast4, setCardLast4] = useState<string>(prefs.lastCardLast4 || '2145')
   const [note, setNote] = useState(initialDraft?.note ?? '')
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [lastSaved, setLastSaved] = useState<Expense | null>(null)
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null)
+  const [toast, setToast] = useState<{ text: string; undo: () => void } | null>(null)
 
-  // Modal for "+ Nueva categoría"
   const [catModalOpen, setCatModalOpen] = useState(false)
   const [newCatName, setNewCatName] = useState('')
   const [newCatIcon, setNewCatIcon] = useState('🏷️')
@@ -61,15 +62,13 @@ export function QuickRegisterPage() {
 
   const parsedAmount = parseAmount(rawAmount)
 
-  // Persist draft while typing so nothing is lost offline or on reload
   useEffect(() => {
-    if (editingId) return
     if (rawAmount || note) {
       saveDraft({ scope, date, rawAmount, category, note })
     } else {
       clearDraft()
     }
-  }, [scope, date, rawAmount, category, note, editingId])
+  }, [scope, date, rawAmount, category, note])
 
   const handleScopeChange = (nextScope: Scope) => {
     setScope(nextScope)
@@ -84,28 +83,13 @@ export function QuickRegisterPage() {
     setRawAmount(digits ? formatNumber(Number(digits)) : '')
   }
 
-  const handlePersonChange = (p: Person) => {
-    setPerson(p)
-    updatePrefs({ lastPerson: p })
-  }
-
-  const handleMethodChange = (m: Method) => {
-    setMethod(m)
-    updatePrefs({ lastMethod: m })
-  }
-
-  const handleCardChange = (c4: string) => {
-    setCardLast4(c4)
-    updatePrefs({ lastCardLast4: c4 })
-  }
-
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault()
     if (!parsedAmount || parsedAmount <= 0) return
 
     const trimmedNote = note.trim()
     const entry: Expense = {
-      id: editingId ?? newId(),
+      id: newId(),
       date,
       person,
       scope,
@@ -124,13 +108,13 @@ export function QuickRegisterPage() {
     })
 
     upsertExpense(entry)
-
-    if (editingId) {
-      setEditingId(null)
-      setLastSaved(null)
-    } else {
-      setLastSaved(entry)
-    }
+    setToast({
+      text: `Guardado: ${entry.category} (${formatMoney(entry.amount)})`,
+      undo: () => {
+        deleteExpense(entry.id)
+        setToast(null)
+      },
+    })
 
     setRawAmount('')
     setNote('')
@@ -138,33 +122,15 @@ export function QuickRegisterPage() {
     amountRef.current?.focus()
   }
 
-  const handleUndo = () => {
-    if (!lastSaved) return
-    deleteExpense(lastSaved.id)
-    setLastSaved(null)
-  }
-
-  const handleEdit = (item: Expense) => {
-    setEditingId(item.id)
-    setScope(item.scope)
-    setDate(item.date)
-    setRawAmount(formatNumber(item.amount))
-    setCategory(item.category)
-    setPerson(item.person)
-    setMethod(item.method)
-    if (item.cardLast4) setCardLast4(item.cardLast4)
-    setNote(item.note ?? '')
-    setLastSaved(null)
-    amountRef.current?.focus()
-  }
-
-  const handleDelete = (id: string) => {
-    deleteExpense(id)
-    if (editingId === id) {
-      setEditingId(null)
-      setRawAmount('')
-      setNote('')
-    }
+  const handleDeleteWithUndo = (target: Expense) => {
+    deleteExpense(target.id)
+    setToast({
+      text: `Borrado: ${target.category} (${formatMoney(target.amount)})`,
+      undo: () => {
+        upsertExpense(target)
+        setToast(null)
+      },
+    })
   }
 
   const handleCreateCategory = (e: React.FormEvent) => {
@@ -186,206 +152,243 @@ export function QuickRegisterPage() {
 
   const todayExpenses = data.expenses.filter((e) => e.date === date)
   const todayTotal = sum(todayExpenses)
+  const todayWilo = sum(todayExpenses.filter((e) => e.person === 'WILO'))
+  const todayIngrid = sum(todayExpenses.filter((e) => e.person === 'INGRID'))
 
   return (
-    <div className="reg-page">
-      <div className="reg-topbar">
-        <div className="pill-tabs" role="tablist" aria-label="Tipo de gasto">
-          <button
-            type="button"
-            className={`pill-tab${scope === 'casa' ? ' active' : ''}`}
-            onClick={() => handleScopeChange('casa')}
-          >
-            🏠 Casa
-          </button>
-          <button
-            type="button"
-            className={`pill-tab${scope === 'personal' ? ' active' : ''}`}
-            onClick={() => handleScopeChange('personal')}
-          >
-            👤 Personal
-          </button>
-        </div>
+    <div className="reg-shell">
+      <div className="reg-col-form">
+        <div className="card reg-card">
+          <div className="reg-topbar">
+            <div className="pill-tabs" role="tablist" aria-label="Tipo de gasto">
+              <button
+                type="button"
+                className={`pill-tab${scope === 'casa' ? ' active' : ''}`}
+                onClick={() => handleScopeChange('casa')}
+              >
+                🏠 Casa
+              </button>
+              <button
+                type="button"
+                className={`pill-tab${scope === 'personal' ? ' active' : ''}`}
+                onClick={() => handleScopeChange('personal')}
+              >
+                👤 Personal
+              </button>
+            </div>
 
-        <label className="date-chip" aria-label="Fecha del gasto">
-          <span>📅</span>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </label>
+            <label className="date-chip" aria-label="Fecha del gasto">
+              <span>📅</span>
+              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            </label>
+          </div>
+
+          {toast && (
+            <div className="undo-toast" role="status">
+              <span>✅ {toast.text}</span>
+              <button type="button" className="undo-btn" onClick={toast.undo}>
+                Deshacer
+              </button>
+            </div>
+          )}
+
+          <form onSubmit={handleSave} className="reg-page">
+            <div className="amount-hero">
+              <span className="currency">$</span>
+              <input
+                ref={amountRef}
+                type="text"
+                inputMode="numeric"
+                placeholder="0"
+                aria-label="Monto en pesos"
+                value={rawAmount}
+                onChange={(e) => handleAmountChange(e.target.value)}
+                autoFocus
+              />
+            </div>
+
+            <div>
+              <div className="section-label">Categoría</div>
+              <div className="cat-grid">
+                {categories.map((cat) => (
+                  <button
+                    key={cat.name}
+                    type="button"
+                    className={`cat-btn${category === cat.name ? ' selected' : ''}`}
+                    onClick={() => setCategory(cat.name)}
+                  >
+                    <span className="cat-ico">{cat.icon}</span>
+                    <span className="cat-name">{cat.name}</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="cat-btn cat-btn-new"
+                  onClick={() => {
+                    setNewCatScope(scope)
+                    setCatModalOpen(true)
+                  }}
+                >
+                  <span className="cat-ico">➕</span>
+                  <span className="cat-name">Nueva categoría</span>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div className="section-label">Quién pagó</div>
+              <div className="seg-row seg-2">
+                {PEOPLE.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className={`choice-btn ${p.toLowerCase()}${person === p ? ' active' : ''}`}
+                    onClick={() => {
+                      setPerson(p)
+                      updatePrefs({ lastPerson: p })
+                    }}
+                  >
+                    {p === 'WILO' ? '👨 Wilo' : '👩 Ingrid'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="section-label">Medio de pago</div>
+              <div className="seg-row seg-3">
+                {METHODS.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`choice-btn${method === m ? ' active' : ''}`}
+                    onClick={() => {
+                      setMethod(m)
+                      updatePrefs({ lastMethod: m })
+                    }}
+                  >
+                    {m === 'efectivo' ? '💵 ' : m === 'debito' ? '💳 ' : '🏦 '}
+                    {METHOD_LABELS[m]}
+                  </button>
+                ))}
+              </div>
+              {method === 'credito' && (
+                <div className="seg-row seg-2" style={{ marginTop: 8 }}>
+                  {CREDIT_CARDS.map((c4) => (
+                    <button
+                      key={c4}
+                      type="button"
+                      className={`choice-btn${cardLast4 === c4 ? ' active' : ''}`}
+                      onClick={() => {
+                        setCardLast4(c4)
+                        updatePrefs({ lastCardLast4: c4 })
+                      }}
+                    >
+                      Tarjeta ••{c4}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <input
+              type="text"
+              className="note-input"
+              placeholder="Nota opcional (ej. plaza, recibo, detalle)..."
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+
+            <button type="submit" className="save-btn" disabled={!parsedAmount || parsedAmount <= 0}>
+              Guardar gasto
+            </button>
+          </form>
+        </div>
       </div>
 
-      {lastSaved && (
-        <div className="undo-toast" role="status">
-          <span>
-            ✅ Guardado: <strong>{lastSaved.category}</strong> ({formatMoney(lastSaved.amount)})
-          </span>
-          <button type="button" className="undo-btn" onClick={handleUndo}>
-            Deshacer
-          </button>
-        </div>
-      )}
-
-      <form onSubmit={handleSave} className="reg-page">
-        <div className="amount-hero">
-          <span className="currency">$</span>
-          <input
-            ref={amountRef}
-            type="text"
-            inputMode="numeric"
-            placeholder="0"
-            aria-label="Monto en pesos"
-            value={rawAmount}
-            onChange={(e) => handleAmountChange(e.target.value)}
-            autoFocus
-          />
-        </div>
-
-        <div>
-          <div className="section-label">Categoría</div>
-          <div className="cat-grid">
-            {categories.map((cat) => (
-              <button
-                key={cat.name}
-                type="button"
-                className={`cat-btn${category === cat.name ? ' selected' : ''}`}
-                onClick={() => setCategory(cat.name)}
-              >
-                <span className="cat-ico">{cat.icon}</span>
-                <span className="cat-name">{cat.name}</span>
-              </button>
-            ))}
-            <button
-              type="button"
-              className="cat-btn cat-btn-new"
-              onClick={() => {
-                setNewCatScope(scope)
-                setCatModalOpen(true)
-              }}
-            >
-              <span className="cat-ico">➕</span>
-              <span className="cat-name">Nueva categoría</span>
-            </button>
+      <div className="reg-col-list">
+        <div className="hero-card">
+          <div className="hero-kicker">
+            {date === todayIso() ? 'Total registrado hoy' : `Total del ${date}`}
+          </div>
+          <div className="hero-amount">
+            <AnimatedMoney value={todayTotal} />
+          </div>
+          <div className="hero-subrow">
+            <span>Wilo: {formatMoney(todayWilo)}</span>
+            <span>·</span>
+            <span>Ingrid: {formatMoney(todayIngrid)}</span>
+            <span>·</span>
+            <span>{todayExpenses.length} mov.</span>
           </div>
         </div>
 
-        <div>
-          <div className="section-label">Quién pagó</div>
-          <div className="seg-row seg-2">
-            {PEOPLE.map((p) => (
-              <button
-                key={p}
-                type="button"
-                className={`choice-btn ${p.toLowerCase()}${person === p ? ' active' : ''}`}
-                onClick={() => handlePersonChange(p)}
-              >
-                {p === 'WILO' ? '👨 Wilo' : '👩 Ingrid'}
-              </button>
-            ))}
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="reg-topbar">
+            <div className="section-label" style={{ margin: 0 }}>
+              {date === todayIso() ? 'Registrado hoy' : `Movimientos del ${date}`}
+            </div>
+            <span className="muted" style={{ fontSize: '0.76rem' }}>
+              Toca uno para editar o borrar
+            </span>
           </div>
-        </div>
 
-        <div>
-          <div className="section-label">Medio de pago</div>
-          <div className="seg-row seg-3">
-            {METHODS.map((m) => (
-              <button
-                key={m}
-                type="button"
-                className={`choice-btn${method === m ? ' active' : ''}`}
-                onClick={() => handleMethodChange(m)}
-              >
-                {m === 'efectivo' ? '💵 ' : m === 'debito' ? '💳 ' : '🏦 '}
-                {METHOD_LABELS[m]}
-              </button>
-            ))}
-          </div>
-          {method === 'credito' && (
-            <div className="seg-row seg-2" style={{ marginTop: 8 }}>
-              {CREDIT_CARDS.map((c4) => (
+          {todayExpenses.length === 0 ? (
+            <div style={{ textAlign: 'center', color: 'var(--muted)', padding: '18px 8px', fontSize: '0.88rem' }}>
+              No hay gastos anotados para esta fecha todavía.
+            </div>
+          ) : (
+            <div className="today-list">
+              {todayExpenses.map((item) => (
                 <button
-                  key={c4}
+                  key={item.id}
                   type="button"
-                  className={`choice-btn${cardLast4 === c4 ? ' active' : ''}`}
-                  onClick={() => handleCardChange(c4)}
+                  className="today-item interactive-item"
+                  onClick={() => setEditingExpense(item)}
                 >
-                  Tarjeta ••{c4}
+                  <div className="today-item-main">
+                    <span className="item-icon-pill">{getCategoryIcon(item.category, data.categories)}</span>
+                    <div className="today-item-info">
+                      <div className="today-item-title">{item.category}</div>
+                      <div className="today-item-meta">
+                        {item.person} · {METHOD_LABELS[item.method]}
+                        {item.cardLast4 ? ` ••${item.cardLast4}` : ''} ·{' '}
+                        {item.scope === 'casa' ? 'Casa' : 'Personal'}
+                      </div>
+                      {item.note && <div className="today-item-note">📝 {item.note}</div>}
+                    </div>
+                  </div>
+                  <div className="today-item-right">
+                    <span className="today-item-amt">{formatMoney(item.amount)}</span>
+                    <span className="muted" style={{ fontSize: '0.72rem' }}>
+                      Editar ›
+                    </span>
+                  </div>
                 </button>
               ))}
             </div>
           )}
         </div>
+      </div>
 
-        <input
-          type="text"
-          className="note-input"
-          placeholder="Nota opcional (ej. plaza, recibo, detalle)..."
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
+      {editingExpense && (
+        <ExpenseEditSheet
+          expense={editingExpense}
+          customCategories={data.categories}
+          onSave={(updated) => {
+            upsertExpense(updated)
+            setToast({
+              text: `Actualizado: ${updated.category} (${formatMoney(updated.amount)})`,
+              undo: () => {
+                upsertExpense(editingExpense)
+                setToast(null)
+              },
+            })
+          }}
+          onDelete={handleDeleteWithUndo}
+          onClose={() => setEditingExpense(null)}
         />
-
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="submit" className="save-btn" disabled={!parsedAmount || parsedAmount <= 0}>
-            {editingId ? 'Actualizar gasto' : 'Guardar gasto'}
-          </button>
-          {editingId && (
-            <button
-              type="button"
-              className="choice-btn"
-              onClick={() => {
-                setEditingId(null)
-                setRawAmount('')
-                setNote('')
-              }}
-            >
-              Cancelar
-            </button>
-          )}
-        </div>
-      </form>
-
-      <section>
-        <div className="reg-topbar" style={{ marginBottom: 8 }}>
-          <div className="section-label" style={{ margin: 0 }}>
-            {date === todayIso() ? 'Registrado hoy' : `Registrado el ${date}`} ({todayExpenses.length})
-          </div>
-          <strong style={{ fontSize: '0.9rem' }}>{formatMoney(todayTotal)}</strong>
-        </div>
-
-        {todayExpenses.length === 0 ? (
-          <div className="card" style={{ textAlign: 'center', color: 'var(--muted)', fontSize: '0.88rem' }}>
-            No hay gastos anotados para esta fecha todavía.
-          </div>
-        ) : (
-          <div className="today-list">
-            {todayExpenses.map((item) => (
-              <div key={item.id} className="today-item">
-                <div className="today-item-main">
-                  <span className="today-item-ico">{getCategoryIcon(item.category, data.categories)}</span>
-                  <div className="today-item-info">
-                    <div className="today-item-title">{item.category}</div>
-                    <div className="today-item-meta">
-                      {item.person} · {METHOD_LABELS[item.method]}
-                      {item.cardLast4 ? ` ••${item.cardLast4}` : ''} ·{' '}
-                      {item.scope === 'casa' ? 'Casa' : 'Personal'}
-                    </div>
-                    {item.note && <div className="today-item-note">📝 {item.note}</div>}
-                  </div>
-                </div>
-                <div className="today-item-right">
-                  <span className="today-item-amt">{formatMoney(item.amount)}</span>
-                  <div className="mini-actions">
-                    <button type="button" className="mini-btn" onClick={() => handleEdit(item)}>
-                      Editar
-                    </button>
-                    <button type="button" className="mini-btn danger" onClick={() => handleDelete(item.id)}>
-                      Borrar
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      )}
 
       {catModalOpen && (
         <div className="sheet-backdrop" onClick={() => setCatModalOpen(false)}>

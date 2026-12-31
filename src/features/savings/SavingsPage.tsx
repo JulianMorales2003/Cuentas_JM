@@ -1,16 +1,28 @@
 import { useMemo, useState } from 'react'
 import { useApp } from '../../app/AppContext.tsx'
+import { AnimatedMoney } from '../../components/ui/AnimatedMoney.tsx'
+import type { SavingsMovement } from '../../domain/types.ts'
 import { todayIso } from '../../utils/dates.ts'
 import { newId } from '../../utils/id.ts'
 import { formatMoney, formatNumber, parseAmount } from '../../utils/money.ts'
 
 export function SavingsPage() {
-  const { data, addSavingsMovement } = useApp()
+  const { data, addSavingsMovement, deleteSavingsMovement } = useApp()
   const [tab, setTab] = useState<'cuenta' | 'prestamos'>('cuenta')
   const [kind, setKind] = useState<'ingreso' | 'retiro'>('ingreso')
   const [rawAmount, setRawAmount] = useState('')
   const [concept, setConcept] = useState('')
+  const [note, setNote] = useState('')
   const [date, setDate] = useState(todayIso)
+
+  const [editing, setEditing] = useState<SavingsMovement | null>(null)
+  const [editKind, setEditKind] = useState<'ingreso' | 'retiro'>('ingreso')
+  const [editAmount, setEditAmount] = useState('')
+  const [editConcept, setEditConcept] = useState('')
+  const [editDate, setEditDate] = useState('')
+  const [editNote, setEditNote] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [toast, setToast] = useState<{ text: string; undo: () => void } | null>(null)
 
   const sortedSavings = useMemo(
     () =>
@@ -21,12 +33,12 @@ export function SavingsPage() {
   )
 
   const currentBalance = useMemo(() => {
-    const base = data.carryovers.find((c) => c.id === 'carry-2027-savings-cajasocial')?.amount ?? 9338952.98
-    const extra2027 = data.savings
-      .filter((s) => !s.id.startsWith('xl-'))
+    const initial2026 = 16720106.62
+    const delta = data.savings
+      .filter((s) => s.sourceRow !== 4)
       .reduce((acc, s) => acc + s.income + s.withdrawal, 0)
-    return base + extra2027
-  }, [data.carryovers, data.savings])
+    return initial2026 + delta
+  }, [data.savings])
 
   const pendingCarryovers = useMemo(
     () => data.carryovers.filter((c) => c.section === 'pendiente'),
@@ -39,7 +51,7 @@ export function SavingsPage() {
     if (!amt || amt <= 0 || !concept.trim()) return
     const income = kind === 'ingreso' ? amt : 0
     const withdrawal = kind === 'retiro' ? -amt : 0
-    addSavingsMovement({
+    const mov: SavingsMovement = {
       id: newId(),
       accountName: 'Cuenta Caja Social',
       date,
@@ -48,49 +60,118 @@ export function SavingsPage() {
       withdrawal,
       balance: currentBalance + income + withdrawal,
       concept: concept.trim(),
+      ...(note.trim() ? { note: note.trim() } : {}),
+    }
+    addSavingsMovement(mov)
+    setToast({
+      text: `Guardado en ahorros: ${mov.concept}`,
+      undo: () => {
+        deleteSavingsMovement(mov.id)
+        setToast(null)
+      },
     })
     setRawAmount('')
     setConcept('')
+    setNote('')
+  }
+
+  const openEdit = (s: SavingsMovement) => {
+    setEditing(s)
+    const isOut = s.withdrawal < 0 && s.income === 0
+    setEditKind(isOut ? 'retiro' : 'ingreso')
+    const absAmt = Math.round(Math.abs(isOut ? s.withdrawal : s.income))
+    setEditAmount(absAmt > 0 ? formatNumber(absAmt) : '')
+    setEditConcept(s.concept)
+    setEditDate(s.date ?? todayIso())
+    setEditNote(s.note ?? '')
+    setConfirmDelete(false)
+  }
+
+  const handleSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editing) return
+    const amt = parseAmount(editAmount)
+    if (!amt || amt <= 0 || !editConcept.trim()) return
+    const prev = editing
+    const updated: SavingsMovement = {
+      ...editing,
+      date: editDate,
+      monthLabel: editDate.slice(0, 7),
+      income: editKind === 'ingreso' ? amt : 0,
+      withdrawal: editKind === 'retiro' ? -amt : 0,
+      concept: editConcept.trim(),
+      note: editNote.trim() || undefined,
+    }
+    addSavingsMovement(updated)
+    setToast({
+      text: `Actualizado: ${updated.concept}`,
+      undo: () => {
+        addSavingsMovement(prev)
+        setToast(null)
+      },
+    })
+    setEditing(null)
+  }
+
+  const handleDeleteEdit = () => {
+    if (!editing) return
+    const prev = editing
+    deleteSavingsMovement(prev.id)
+    setToast({
+      text: `Borrado: ${prev.concept}`,
+      undo: () => {
+        addSavingsMovement(prev)
+        setToast(null)
+      },
+    })
+    setEditing(null)
   }
 
   return (
     <div className="ov-page">
       <div className="ov-header">
-        <h1 style={{ fontSize: '1.2rem' }}>Ahorros (Juli 2026 → 2027)</h1>
         <div className="pill-tabs">
           <button
             type="button"
             className={`pill-tab${tab === 'cuenta' ? ' active' : ''}`}
             onClick={() => setTab('cuenta')}
           >
-            Caja Social
+            🏦 Caja Social
           </button>
           <button
             type="button"
             className={`pill-tab${tab === 'prestamos' ? ' active' : ''}`}
             onClick={() => setTab('prestamos')}
           >
-            Préstamos
+            🤝 Préstamos y Pendientes
           </button>
         </div>
       </div>
 
-      <div className="kpi-grid">
-        <div className="kpi-card">
-          <div className="kpi-label">Saldo Cuenta Caja Social</div>
-          <div className="kpi-value">{formatMoney(Math.round(currentBalance))}</div>
-          <div className="kpi-sub">Cierre 2026 ($ 9.338.953) + 2027</div>
+      <div className="hero-card">
+        <div className="hero-kicker">Saldo Cuenta Caja Social (Juli 2026 → 2027)</div>
+        <div className="hero-amount">
+          <AnimatedMoney value={Math.round(currentBalance)} />
         </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Movimientos Juli</div>
-          <div className="kpi-value">{data.savings.length}</div>
-          <div className="kpi-sub">Hoja Juli 2026 y 2027</div>
+        <div className="hero-subrow">
+          <span>{data.savings.length} movimientos</span>
+          <span>·</span>
+          <span>Toca uno para editar o borrar</span>
         </div>
       </div>
 
+      {toast && (
+        <div className="undo-toast" role="status">
+          <span>✅ {toast.text}</span>
+          <button type="button" className="undo-btn" onClick={toast.undo}>
+            Deshacer
+          </button>
+        </div>
+      )}
+
       {tab === 'cuenta' ? (
-        <>
-          <form onSubmit={handleAdd} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="bento-bottom">
+          <form onSubmit={handleAdd} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div className="section-label" style={{ margin: 0 }}>
               Nuevo movimiento 2027 (Caja Social)
             </div>
@@ -137,6 +218,13 @@ export function SavingsPage() {
               value={concept}
               onChange={(e) => setConcept(e.target.value)}
             />
+            <input
+              type="text"
+              className="note-input"
+              placeholder="Nota opcional..."
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
             <button type="submit" className="save-btn" disabled={!parseAmount(rawAmount) || !concept.trim()}>
               Guardar en Ahorros
             </button>
@@ -144,14 +232,22 @@ export function SavingsPage() {
 
           <div className="today-list">
             {sortedSavings.map((s) => (
-              <div key={s.id} className="today-item">
-                <div className="today-item-info" style={{ flex: 1 }}>
-                  <div className="today-item-title">{s.concept}</div>
-                  <div className="today-item-meta">
-                    {s.date ?? s.monthLabel ?? ''} · Saldo:{' '}
-                    {s.balance !== null ? formatMoney(Math.round(s.balance)) : '—'}
+              <button
+                key={s.id}
+                type="button"
+                className="today-item interactive-item"
+                onClick={() => openEdit(s)}
+              >
+                <div className="today-item-main">
+                  <span className="item-icon-pill">{s.income > 0 ? '📈' : s.withdrawal < 0 ? '📉' : '🏦'}</span>
+                  <div className="today-item-info">
+                    <div className="today-item-title">{s.concept}</div>
+                    <div className="today-item-meta">
+                      {s.date ?? s.monthLabel ?? ''} · Saldo:{' '}
+                      {s.balance !== null ? formatMoney(Math.round(s.balance)) : '—'}
+                    </div>
+                    {s.note && <div className="today-item-note">📝 {s.note}</div>}
                   </div>
-                  {s.note && <div className="today-item-note">📝 {s.note}</div>}
                 </div>
                 <div className="today-item-right">
                   {s.income > 0 && (
@@ -164,13 +260,14 @@ export function SavingsPage() {
                       {formatMoney(Math.round(s.withdrawal))}
                     </span>
                   )}
+                  <span className="muted" style={{ fontSize: '0.72rem' }}>Editar ›</span>
                 </div>
-              </div>
+              </button>
             ))}
           </div>
-        </>
+        </div>
       ) : (
-        <>
+        <div className="bento-bottom">
           <div className="today-list">
             {pendingCarryovers.map((c) => (
               <div key={c.id} className="card">
@@ -184,15 +281,17 @@ export function SavingsPage() {
             ))}
           </div>
 
-          <div className="section-label">Detalle Préstamos Juanda (Juli 2026)</div>
           <div className="today-list">
             {data.loans.map((l) => (
               <div key={l.id} className="today-item">
-                <div className="today-item-info" style={{ flex: 1 }}>
-                  <div className="today-item-title">{l.concept}</div>
-                  <div className="today-item-meta">{l.date ?? 'Sin fecha'}</div>
-                  {l.note && <div className="today-item-note">📝 {l.note}</div>}
-                  {l.warning && <div className="detail-warning">⚠️ {l.warning}</div>}
+                <div className="today-item-main">
+                  <span className="item-icon-pill">🤝</span>
+                  <div className="today-item-info">
+                    <div className="today-item-title">{l.concept}</div>
+                    <div className="today-item-meta">{l.date ?? 'Sin fecha'}</div>
+                    {l.note && <div className="today-item-note">📝 {l.note}</div>}
+                    {l.warning && <div className="detail-warning">⚠️ {l.warning}</div>}
+                  </div>
                 </div>
                 <strong
                   className="today-item-amt"
@@ -203,7 +302,88 @@ export function SavingsPage() {
               </div>
             ))}
           </div>
-        </>
+        </div>
+      )}
+
+      {editing && (
+        <div className="sheet-backdrop" onClick={() => setEditing(null)}>
+          <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-header">
+              <strong>Editar movimiento de ahorros</strong>
+              <button type="button" className="mini-btn" onClick={() => setEditing(null)}>
+                Cerrar
+              </button>
+            </div>
+            <form onSubmit={handleSaveEdit} className="sheet-body" style={{ gap: 12 }}>
+              <div className="seg-row seg-2">
+                <button
+                  type="button"
+                  className={`choice-btn${editKind === 'ingreso' ? ' active' : ''}`}
+                  onClick={() => setEditKind('ingreso')}
+                >
+                  + Ingreso
+                </button>
+                <button
+                  type="button"
+                  className={`choice-btn${editKind === 'retiro' ? ' active' : ''}`}
+                  onClick={() => setEditKind('retiro')}
+                >
+                  - Retiro
+                </button>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  className="note-input"
+                  value={editAmount}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '')
+                    setEditAmount(digits ? formatNumber(Number(digits)) : '')
+                  }}
+                />
+                <input
+                  type="date"
+                  className="note-input"
+                  style={{ maxWidth: 150 }}
+                  value={editDate}
+                  onChange={(e) => setEditDate(e.target.value)}
+                />
+              </div>
+              <input
+                type="text"
+                className="note-input"
+                value={editConcept}
+                onChange={(e) => setEditConcept(e.target.value)}
+                required
+              />
+              <input
+                type="text"
+                className="note-input"
+                placeholder="Nota opcional..."
+                value={editNote}
+                onChange={(e) => setEditNote(e.target.value)}
+              />
+              <button type="submit" className="save-btn" disabled={!parseAmount(editAmount) || !editConcept.trim()}>
+                Guardar cambios
+              </button>
+
+              {!confirmDelete ? (
+                <button type="button" className="choice-btn danger-outline" onClick={() => setConfirmDelete(true)}>
+                  🗑️ Borrar este movimiento
+                </button>
+              ) : (
+                <div className="confirm-box">
+                  <span>¿Borrar <strong>{editing.concept}</strong>?</span>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button type="button" className="mini-btn" onClick={() => setConfirmDelete(false)}>Cancelar</button>
+                    <button type="button" className="mini-btn danger" onClick={handleDeleteEdit}>Sí, borrar</button>
+                  </div>
+                </div>
+              )}
+            </form>
+          </div>
+        </div>
       )}
     </div>
   )

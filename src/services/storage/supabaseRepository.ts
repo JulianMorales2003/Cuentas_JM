@@ -20,6 +20,7 @@ type PendingOp =
   | { type: 'delete_expense'; id: string }
   | { type: 'upsert_category'; payload: CustomCategory }
   | { type: 'upsert_savings'; payload: SavingsMovement }
+  | { type: 'delete_savings'; id: string }
 
 function readCache(): AppData {
   try {
@@ -178,6 +179,9 @@ export async function flushPendingOps(userId?: string): Promise<number> {
           { onConflict: 'id' },
         )
         if (error) throw error
+      } else if (op.type === 'delete_savings') {
+        const { error } = await supabase.from('savings_movements').delete().eq('id', op.id)
+        if (error) throw error
       }
       flushed++
     } catch {
@@ -319,6 +323,19 @@ export async function remoteUpsertSavings(mov: SavingsMovement): Promise<boolean
   )
   if (error) {
     enqueueOp({ type: 'upsert_savings', payload: mov })
+    return false
+  }
+  return true
+}
+
+export async function remoteDeleteSavings(id: string): Promise<boolean> {
+  if (!supabase || !navigator.onLine) {
+    enqueueOp({ type: 'delete_savings', id })
+    return false
+  }
+  const { error } = await supabase.from('savings_movements').delete().eq('id', id)
+  if (error) {
+    enqueueOp({ type: 'delete_savings', id })
     return false
   }
   return true
